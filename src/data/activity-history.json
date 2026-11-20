@@ -3,6 +3,19 @@
   "retentionDays": 400,
   "events": [
     {
+      "id": "github:20748202806",
+      "occurredAt": "2026-11-20T10:08:12.000Z",
+      "source": "github",
+      "project": "AI PR Review",
+      "repository": "HelicasECoode42/ai-pr-review",
+      "visibility": "public",
+      "kind": "pull_request",
+      "action": "merged",
+      "count": 1,
+      "title": "",
+      "url": "https://github.com/HelicasECoode42/ai-pr-review"
+    },
+    {
       "id": "github:19742011226",
       "occurredAt": "2026-11-11T03:35:57.000Z",
       "source": "github",
