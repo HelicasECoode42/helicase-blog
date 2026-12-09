@@ -47,7 +47,7 @@ const ordered = [
           >
             <div class="project-number" aria-hidden="true">{String(index + 1).padStart(2, '0')}</div>
             <span class="project-state">{project.type} / {project.phase}</span>
-            <h2>{project.name}</h2>
+            <h2 style={`view-transition-name: project-${project.id}`}>{project.name}</h2>
             <p>{project.summary}</p>
             <div class="project-meta">
               <span>BUILT WITH</span>

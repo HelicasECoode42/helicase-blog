@@ -1,107 +1,112 @@
 ---
-// ============================================
-// HELICASE — About Page
-// Minimal, personal, on-brand.
-// ============================================
 import BaseLayout from '../layouts/BaseLayout.astro';
+import profile from '../data/profile.json';
+import projects from '../data/projects.json';
+
+const featuredIds = ['echoforge', 'ai-pr-review', 'helicase'];
+const featured = featuredIds
+  .map(id => projects.find(project => project.id === id))
+  .filter((project): project is (typeof projects)[number] => Boolean(project && project.visibility === 'public'));
+const featuredNotes: Record<string, string> = {
+  echoforge: '我拿它试 Agent 评测和 harness，很多地方还在验证。',
+  'ai-pr-review': '想让 AI 审查给出能核对的证据，少一点看似正确的误报。',
+  helicase: '这个网站也是自己做的。项目、兴趣和偶尔写的东西都放在这里。',
+};
+const email = profile.socials.find(item => item.label === 'email')?.url ?? 'mailto:hello@helicase.xin';
 ---
 
-<BaseLayout title="About" description="关于 HELICASE">
-  <div class="about-page" data-ark-theme="exa" data-ark-depth="minimal" data-ark-mode="editorial">
-    <a href="/" class="about-back">← canvas</a>
+<BaseLayout title="About" description="认识 HelicasE：后端与 AI Agent 方向的个人作品，以及我正在学习和尝试的事。">
+  <main class="about-page" data-ark-theme="exa" data-ark-depth="moderate" data-ark-mode="personal-introduction">
+    <div class="about-index"><span>ABOUT / HELICASE</span><a href="/">返回首页 ↗</a></div>
 
-    <h1 class="about-title">ABOUT</h1>
-
-    <div class="about-body">
-      <p>
-        这是 HelicasE 的个人空间。一张线索画布，连接技术、日常与审美。
-      </p>
-      <p>
-        HELICASE 这个名字来自解旋酶——DNA 复制时解开双链的那把分子机器。
-        把信息拆开、重新编织，就是这里在做的事。
-      </p>
-      <p>
-        这个网站用 <a href="https://astro.build" target="_blank" rel="noopener">Astro</a> 构建，
-        纯 CSS 设计系统，部署在 Cloudflare Workers 上。
-      </p>
-
-      <hr class="about-divider" />
-
-      <div class="about-links">
-        <a href="/blog" class="about-link">writings →</a>
-        <a href="/zine" class="about-link">zine →</a>
-        <a href="https://github.com/HelicasECoode42" class="about-link" target="_blank" rel="noopener">github →</a>
-        <a href="mailto:hello@helicase.xin" class="about-link">email →</a>
+    <section class="about-hero" aria-labelledby="about-title">
+      <div class="about-intro">
+        <p class="eyebrow">你好，我是</p>
+        <h1 id="about-title">HelicasE<span aria-hidden="true">.</span></h1>
+        <p class="about-lead">最近在摸索 Agent 评测和 harness。很多东西还没想明白，先把做过的放这里。</p>
+        <p class="about-seeking">想找后端 / Agent 方向的工作。</p>
+        <div class="about-actions">
+          <a class="primary-action" href="#selected-work">项目 <span aria-hidden="true">↗</span></a>
+          <a class="quiet-action" href={email}>邮件 ↗</a>
+        </div>
       </div>
-    </div>
-  </div>
+      <div class="about-portrait">
+        <img src={profile.avatar} alt="HelicasE 的头像" width="360" height="360" />
+      </div>
+    </section>
+
+    <section class="about-work" id="selected-work" aria-labelledby="work-title">
+      <div class="section-heading"><span>01 / WORK</span><h2 id="work-title">项目</h2></div>
+      <ol class="work-list">
+        {featured.map((project, index) => (
+          <li>
+            <a href={`/projects/${project.id}`}>
+              <span class="work-number">{String(index + 1).padStart(2, '0')}</span>
+              <span class="work-copy"><strong>{project.name}</strong><span>{featuredNotes[project.id] ?? project.summary}</span></span>
+              <span class="work-arrow" aria-hidden="true">↗</span>
+            </a>
+          </li>
+        ))}
+      </ol>
+      <a class="all-work" href="/projects">其他项目 ↗</a>
+    </section>
+
+    <aside class="about-outside">
+      <span>工作之外</span>
+      <p>动画 · 电影 · 音乐 · 影像</p>
+      <a href="/interests">看一眼 ↗</a>
+    </aside>
+  </main>
 </BaseLayout>
 
 <style>
-  .about-page {
-    max-width: 520px;
-    margin: 0 auto;
-    padding: 64px 24px 120px;
+  .about-page { --font-body: "Helvetica Neue", "PingFang SC", -apple-system, sans-serif; --font-mono: "Helvetica Neue", "PingFang SC", -apple-system, sans-serif; max-width: 1160px; margin: 0 auto; padding: 30px 32px 100px; color: var(--color-deep-blue); }
+  .about-index { display: flex; justify-content: space-between; gap: 20px; padding-bottom: 12px; border-bottom: 1px solid var(--color-deep-blue); font: 600 .62rem/1.4 var(--font-mono); letter-spacing: .13em; }
+  .about-index a { color: var(--color-silver); font-weight: 400; letter-spacing: 0; }
+  .about-index a:hover { color: var(--color-blue); }
+  .about-hero { display: grid; grid-template-columns: minmax(0, 1.35fr) minmax(240px, .65fr); gap: clamp(32px, 7vw, 100px); min-height: 480px; align-items: center; }
+  .eyebrow, .section-heading > span { font: 600 .65rem/1.5 var(--font-mono); letter-spacing: .16em; color: var(--color-blue); }
+  .about-intro h1 { margin: 14px 0 28px; font: 600 clamp(4.1rem, 9vw, 8.4rem)/.94 "Iowan Old Style", "Baskerville", Georgia, serif; letter-spacing: -.055em; overflow-wrap: anywhere; }
+  .about-intro h1 span { color: var(--color-blue); }
+  .about-lead { max-width: 590px; font: 400 clamp(1.05rem, 1.6vw, 1.32rem)/1.7 var(--font-body); color: var(--color-text-secondary); }
+  .about-seeking { margin-top: 22px; font: 600 .84rem/1.5 var(--font-body); color: var(--color-deep-blue); }
+  .about-actions { display: flex; align-items: center; gap: 24px; flex-wrap: wrap; margin-top: 36px; font: 600 .72rem/1.4 var(--font-mono); }
+  .primary-action { display: inline-flex; justify-content: space-between; align-items: center; gap: 28px; min-height: 44px; padding: 11px 15px; border: 1px solid var(--color-blue); color: var(--color-blue); transition: background .2s, color .2s; }
+  .primary-action:hover { background: var(--color-blue); color: var(--color-white); }
+  .quiet-action { color: var(--color-deep-blue); }
+  .quiet-action:hover, .all-work:hover { color: var(--color-blue); }
+  .about-portrait { position: relative; width: min(100%, 330px); aspect-ratio: 1; justify-self: center; }
+  .about-portrait::after { content: ''; position: absolute; left: -15px; bottom: -15px; width: 42%; height: 42%; border-left: 1px solid var(--color-blue); border-bottom: 1px solid var(--color-blue); pointer-events: none; }
+  .about-portrait img { width: 100%; height: 100%; object-fit: cover; filter: grayscale(.12); }
+  .about-work { border-top: 1px solid var(--color-deep-blue); padding-top: 24px; margin-top: 26px; }
+  .section-heading { display: flex; align-items: baseline; gap: 32px; }
+  .section-heading h2 { font: 650 clamp(1.4rem, 3vw, 2.1rem)/1.2 var(--font-body); letter-spacing: -.035em; }
+  .work-list { list-style: none; margin: 28px 0 0; padding: 0; border-top: 1px solid var(--color-silver-light); }
+  .work-list li { border-bottom: 1px solid var(--color-silver-light); }
+  .work-list a { display: grid; grid-template-columns: 42px minmax(0, 1fr) 28px; align-items: start; gap: 18px; min-height: 96px; padding: 19px 4px; transition: padding-left .2s; }
+  .work-list a:hover { padding-left: 12px; }
+  .work-number, .work-arrow, .all-work { font: 600 .68rem/1.5 var(--font-mono); letter-spacing: .06em; color: var(--color-blue); }
+  .work-copy { display: grid; gap: 8px; }
+  .work-copy strong { font: 650 1.18rem/1.2 var(--font-body); color: var(--color-deep-blue); }
+  .work-copy > span { max-width: 680px; font: .8rem/1.65 var(--font-body); color: var(--color-text-secondary); }
+  .work-arrow { text-align: right; }
+  .all-work { display: inline-block; margin-top: 20px; color: var(--color-deep-blue); }
+  .about-outside { display: grid; grid-template-columns: 120px minmax(0, 1fr) auto; align-items: baseline; gap: 24px; margin-top: 78px; padding: 24px 0; border-top: 1px solid var(--color-silver-light); border-bottom: 1px solid var(--color-silver-light); }
+  .about-outside span { font: 600 .7rem var(--font-body); color: var(--color-deep-blue); }
+  .about-outside p { font: .85rem/1.7 var(--font-body); color: var(--color-text-secondary); }
+  .about-outside a { white-space: nowrap; font: 600 .68rem var(--font-body); color: var(--color-blue); }
+  @media (max-width: 760px) {
+    .about-page { padding: 25px 16px 72px; }
+    .about-hero { grid-template-columns: 1fr; gap: 28px; padding: 60px 0 34px; }
+    .about-intro h1 { font-size: clamp(3.7rem, 17vw, 6rem); }
+    .about-portrait { width: min(70%, 240px); }
+    .section-heading { display: block; }
+    .section-heading h2 { margin-top: 10px; }
+    .work-list a { grid-template-columns: 28px minmax(0, 1fr) 20px; gap: 12px; }
+    .work-arrow { grid-column: 3; grid-row: 1; }
+    .about-outside { grid-template-columns: 1fr; gap: 12px; margin-top: 54px; }
   }
-
-  .about-back {
-    font-family: var(--font-mono);
-    font-size: 0.75rem;
-    color: var(--color-silver);
-    letter-spacing: 0.08em;
-    transition: color var(--duration-micro);
-    display: inline-block;
-    margin-bottom: 32px;
-  }
-  .about-back:hover { color: var(--color-blue); }
-
-  .about-title {
-    font: 700 0.75rem/1 var(--font-mono);
-    color: var(--color-deep-blue);
-    letter-spacing: 0.2em;
-    margin-bottom: 32px;
-  }
-
-  .about-body {
-    font: var(--text-body);
-    color: var(--color-black);
-    line-height: 1.85;
-  }
-
-  .about-body p {
-    margin-bottom: 18px;
-  }
-
-  .about-body a {
-    color: var(--color-blue);
-    text-decoration: underline;
-    text-decoration-thickness: 1px;
-    text-underline-offset: 3px;
-  }
-  .about-body a:hover { opacity: 0.7; }
-
-  .about-divider {
-    border: none;
-    border-top: var(--line-width) solid var(--color-silver-light);
-    margin: 32px 0;
-  }
-
-  .about-links {
-    display: flex;
-    gap: 24px;
-    flex-wrap: wrap;
-  }
-
-  .about-link {
-    font-family: var(--font-mono);
-    font-size: 0.75rem;
-    color: var(--color-silver);
-    letter-spacing: 0.06em;
-    transition: color var(--duration-micro);
-  }
-  .about-link:hover { color: var(--color-blue); }
-
-  @media (max-width: 767px) {
-    .about-page { padding: 40px 16px 80px; }
+  @media (prefers-reduced-motion: reduce) {
+    .primary-action, .work-list a { transition: none; }
   }
 </style>

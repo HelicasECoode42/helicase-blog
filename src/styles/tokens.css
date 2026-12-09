@@ -43,14 +43,29 @@
 
   /* ── Animation ─────────────────────────── */
   --ease-mechanical: cubic-bezier(0.2, 0, 0.8, 1);
+  --ease-continuity: cubic-bezier(0.32, 0.72, 0, 1);
   --duration-micro:   150ms;
   --duration-normal:  300ms;
   --duration-layer:   400ms;
   --duration-disc:    800ms;
+
+  /* Continuity durations: mobile baseline; desktop uses 2/3 below */
+  --duration-page:    480ms;
+  --duration-pill:    420ms;
+  --duration-reorder: 340ms;
+  --duration-reduced: 150ms;
 
   /* ── Grid Background ───────────────────── */
   --grid-color:    var(--color-silver-light);
   --grid-opacity:  0.3;
   --grid-size-sm:  20px;
   --grid-size-lg:  100px;
+}
+
+@media (min-width: 768px) {
+  :root {
+    --duration-page:    320ms;
+    --duration-pill:    280ms;
+    --duration-reorder: 260ms;
+  }
 }

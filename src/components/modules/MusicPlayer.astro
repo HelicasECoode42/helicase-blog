@@ -20,7 +20,7 @@ const hasSource = Boolean(source);
     </button>
     <div class="music-track">
       <strong>{title}</strong>
-      <span>{hasSource ? 'AUTO STARTS AFTER ENTRY' : 'ADD MP3 / M4A TO ENABLE'}</span>
+      <span>{hasSource ? 'CLICK PLAY TO LISTEN' : 'ADD MP3 / M4A TO ENABLE'}</span>
     </div>
     <div class="music-wave" aria-hidden="true">
       {Array.from({ length: 13 }, (_, index) => <i style={`--wave:${(index * 7) % 11 + 4}`}></i>)}
@@ -30,7 +30,7 @@ const hasSource = Boolean(source);
   <div class="music-progress" aria-hidden="true"><i data-music-progress></i></div>
   <div class="music-player-foot">
     <time data-music-current>00:00</time>
-    <span>{hasSource ? 'CLICK ENTRY TO LISTEN' : 'WAITING FOR AUDIO'}</span>
+    <span>{hasSource ? 'MANUAL PLAYBACK' : 'WAITING FOR AUDIO'}</span>
     <time data-music-duration>--:--</time>
   </div>
 </section>
@@ -59,7 +59,7 @@ const hasSource = Boolean(source);
 
   .music-player-main {
     display: grid;
-    grid-template-columns: 40px minmax(90px, auto) minmax(80px, 1fr);
+    grid-template-columns: 40px minmax(0, 1fr) auto;
     align-items: center;
     gap: 13px;
     min-height: 58px;
@@ -73,9 +73,9 @@ const hasSource = Boolean(source);
     color: var(--color-blue);
     font: 600 .68rem/1 var(--font-mono);
     cursor: pointer;
-    transition: color 220ms var(--ease-mechanical), background 220ms var(--ease-mechanical), transform 220ms var(--ease-mechanical);
+    transition: color 220ms var(--ease-continuity), background 220ms var(--ease-continuity);
   }
-  .music-toggle:not(:disabled):hover { color: var(--color-canvas); background: var(--color-deep-blue); transform: translateX(3px); }
+  .music-toggle:not(:disabled):hover { color: var(--color-canvas); background: var(--color-deep-blue); }
   .music-toggle:disabled { opacity: .28; cursor: not-allowed; }
 
   .music-track { min-width: 0; }
@@ -90,6 +90,8 @@ const hasSource = Boolean(source);
     font-size: .6rem;
     color: var(--color-silver);
     white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
 
   .music-wave {
@@ -99,6 +101,12 @@ const hasSource = Boolean(source);
     justify-content: flex-end;
     gap: 3px;
     overflow: hidden;
+    flex-shrink: 0;
+  }
+
+  @media (max-width: 420px) {
+    .music-player-main { gap: 10px; }
+    .music-wave i:nth-child(n + 9) { display: none; }
   }
   .music-wave i {
     width: 1px;
@@ -183,14 +191,8 @@ const hasSource = Boolean(source);
     audio.addEventListener('pause', sync, { signal: controller.signal });
     audio.addEventListener('loadedmetadata', sync, { signal: controller.signal });
     audio.addEventListener('timeupdate', sync, { signal: controller.signal });
-    document.addEventListener('helicase:entered', play, { signal: controller.signal });
     window.__helicaseMusicCleanup = () => controller.abort();
     sync();
-
-    // Returning visitors may already have granted media playback to this
-    // origin. Try quietly; browsers that still require a fresh gesture leave
-    // the player paused and ready for one click.
-    if (sessionStorage.getItem('helicase-entry-seen')) play();
   }
 
   document.addEventListener('astro:page-load', mountMusicPlayer);

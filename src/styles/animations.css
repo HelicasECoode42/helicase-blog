@@ -75,27 +75,46 @@
 
 /* Smooth module fade-out on navigation */
 ::view-transition-old(canvas-modules) {
-  animation: var(--duration-normal) var(--ease-mechanical) both entry-shrink-out;
+  animation: var(--duration-normal) var(--ease-continuity) both entry-shrink-out;
 }
 
 ::view-transition-new(post-content) {
-  animation: var(--duration-layer) var(--ease-mechanical) both canvas-expand-in;
+  animation: var(--duration-page) var(--ease-continuity) both canvas-expand-in;
 }
 
-/* Shared title element flies between canvases */
-::view-transition-old(article-title),
-::view-transition-new(article-title) {
-  animation-duration: var(--duration-layer);
-  animation-timing-function: var(--ease-mechanical);
+/* Shared title & project elements morph continuously between pages */
+::view-transition-group(*),
+::view-transition-old(*),
+::view-transition-new(*) {
+  animation-duration: var(--duration-page);
+  animation-timing-function: var(--ease-continuity);
+}
+
+::view-transition-old(root) {
+  animation-duration: calc(var(--duration-page) * 0.35);
+}
+
+::view-transition-new(root) {
+  animation-duration: calc(var(--duration-page) * 0.55);
+  animation-delay: calc(var(--duration-page) * 0.15);
 }
 
 /* ── Reduced Motion ─────────────────────── */
+/* Remove spatial displacement & scale; keep subtle 150ms opacity state transitions */
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,
   *::after {
-    animation-duration: 0.01ms !important;
+    animation-duration: var(--duration-reduced) !important;
     animation-iteration-count: 1 !important;
-    transition-duration: 0.01ms !important;
+    transition-property: opacity, color, background-color, border-color !important;
+    transition-duration: var(--duration-reduced) !important;
+  }
+
+  ::view-transition-group(*),
+  ::view-transition-old(*),
+  ::view-transition-new(*) {
+    animation-duration: var(--duration-reduced) !important;
+    animation-delay: 0ms !important;
   }
 }

@@ -26,6 +26,14 @@ const fullTitle = `${title} | HELICASE`;
 const resolvedDescription = description ?? 'HelicasE — 一张无边线索画布';
 const canonical = new URL(Astro.url.pathname, Astro.site ?? 'https://helicase.pages.dev');
 const socialImage = new URL(image, Astro.site ?? 'https://helicase.pages.dev');
+const currentPath = Astro.url.pathname;
+const navItems = [
+  { href: '/projects', label: 'work' },
+  { href: '/blog', label: 'writings' },
+  { href: '/now', label: 'now' },
+  { href: '/about', label: 'about' },
+];
+const isNavActive = (href: string) => currentPath === href || currentPath.startsWith(`${href}/`);
 ---
 
 <!doctype html>
@@ -55,16 +63,19 @@ const socialImage = new URL(image, Astro.site ?? 'https://helicase.pages.dev');
   </head>
   <body>
     <!-- Site index -->
-    <nav class="topnav">
-      <a href="/" class="topnav-logo">HELICASE</a>
-      <div class="topnav-links">
-        <a href="/now">now</a>
-        <a href="/projects">work</a>
-        <a href="/blog">writings</a>
-        <a href="/interests">interests</a>
-        <a href="/links">links</a>
-        <a href="/oc">oc</a>
-        <a href="/about">about</a>
+    <nav class="topnav" aria-label="Primary navigation" transition:persist="topnav">
+      <a href="/" class="topnav-logo" aria-current={currentPath === '/' ? 'page' : undefined}>HELICASE</a>
+      <div class="topnav-links" data-topnav-links>
+        <span class="topnav-indicator" data-topnav-indicator aria-hidden="true"></span>
+        {navItems.map(item => (
+          <a
+            href={item.href}
+            class:list={[{ active: isNavActive(item.href) }]}
+            aria-current={isNavActive(item.href) ? 'page' : undefined}
+          >
+            {item.label}
+          </a>
+        ))}
       </div>
     </nav>
 
@@ -81,7 +92,7 @@ const socialImage = new URL(image, Astro.site ?? 'https://helicase.pages.dev');
     position: fixed; top: 0; left: 0; right: 0;
     z-index: 50;
     display: flex; justify-content: space-between; align-items: baseline;
-    padding: 10px 24px;
+    padding: calc(10px + env(safe-area-inset-top, 0px)) 24px 10px;
     font-family: var(--font-mono);
     background: rgba(245,246,248,0.85);
     backdrop-filter: blur(8px);
@@ -94,13 +105,29 @@ const socialImage = new URL(image, Astro.site ?? 'https://helicase.pages.dev');
     color: var(--color-deep-blue);
     letter-spacing: 0.12em;
     transition: color var(--duration-micro);
+    flex-shrink: 0;
   }
   .topnav-logo:hover { color: var(--color-blue); }
 
   .topnav-links {
+    position: relative;
     display: flex;
     flex-direction: row;
     gap: 14px;
+    align-items: center;
+  }
+  .topnav-indicator {
+    position: absolute;
+    left: 0;
+    bottom: -4px;
+    width: 1px;
+    height: 1.5px;
+    background: var(--color-blue);
+    transform-origin: left center;
+    transform: translateX(0) scaleX(0);
+    opacity: 0;
+    pointer-events: none;
+    transition: transform var(--duration-pill) var(--ease-continuity), opacity var(--duration-micro) ease;
   }
   .topnav-links a {
     font-size: 0.65rem;
@@ -109,15 +136,29 @@ const socialImage = new URL(image, Astro.site ?? 'https://helicase.pages.dev');
     transition: color var(--duration-micro);
     white-space: nowrap;
   }
-  .topnav-links a:hover {
+  .topnav-links a:hover,
+  .topnav-links a.active {
     color: var(--color-blue);
+  }
+  .topnav-links a.active {
+    font-weight: 600;
   }
 
   /* Push content below the fixed index. */
-  body { padding-top: 36px; }
+  body { padding-top: calc(36px + env(safe-area-inset-top, 0px)); }
   @media (max-width: 700px) {
-    .topnav { left: 0; bottom: auto; align-items: center; gap: 12px; }
-    .topnav-links { flex-direction: row; gap: 11px; max-width: calc(100vw - 118px); overflow-x: auto; scrollbar-width: none; }
+    .topnav { left: 0; bottom: auto; align-items: center; gap: 12px; padding-inline: 16px; }
+    .topnav-links {
+      flex-direction: row;
+      gap: 12px;
+      min-width: 0;
+      flex: 1;
+      padding-right: 20px;
+      overflow-x: auto;
+      scrollbar-width: none;
+      -webkit-mask-image: linear-gradient(to right, #000 86%, transparent 100%);
+      mask-image: linear-gradient(to right, #000 86%, transparent 100%);
+    }
     .topnav-links::-webkit-scrollbar { display: none; }
   }
 
@@ -129,3 +170,58 @@ const socialImage = new URL(image, Astro.site ?? 'https://helicase.pages.dev');
 </style>
 
 <script is:inline src="/site-security.js"></script>
+<script>
+  function syncTopnavIndicator(animate = true) {
+    const container = document.querySelector<HTMLElement>('[data-topnav-links]');
+    const indicator = document.querySelector<HTMLElement>('[data-topnav-indicator]');
+    const logo = document.querySelector<HTMLAnchorElement>('.topnav-logo');
+    if (!container || !indicator) return;
+
+    const pathname = window.location.pathname;
+    const links = Array.from(container.querySelectorAll<HTMLAnchorElement>('a'));
+    let activeLink: HTMLAnchorElement | null = null;
+
+    if (logo) {
+      if (pathname === '/') logo.setAttribute('aria-current', 'page');
+      else logo.removeAttribute('aria-current');
+    }
+
+    for (const link of links) {
+      const href = link.getAttribute('href') || '';
+      const active = pathname === href || pathname.startsWith(`${href}/`);
+      link.classList.toggle('active', active);
+      if (active) {
+        link.setAttribute('aria-current', 'page');
+        activeLink = link;
+      } else {
+        link.removeAttribute('aria-current');
+      }
+    }
+
+    const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if (!animate || reduced) {
+      indicator.style.transition = 'none';
+    } else {
+      indicator.style.transition = '';
+    }
+
+    if (!activeLink) {
+      indicator.style.opacity = '0';
+      return;
+    }
+
+    const left = activeLink.offsetLeft;
+    const width = activeLink.offsetWidth;
+    indicator.style.opacity = '1';
+    indicator.style.transform = `translateX(${left}px) scaleX(${width})`;
+
+    if (!animate || reduced) {
+      void indicator.offsetWidth;
+      indicator.style.transition = '';
+    }
+  }
+
+  document.addEventListener('astro:page-load', () => syncTopnavIndicator(true));
+  window.addEventListener('resize', () => syncTopnavIndicator(false));
+  syncTopnavIndicator(false);
+</script>

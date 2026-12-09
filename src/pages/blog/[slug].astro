@@ -131,44 +131,105 @@ const tocHeadings = headings.filter(h => h.depth <= 3);
   </div>
 
   <script>
-    // Reading progress bar
-    const bar = document.getElementById('progress-bar');
-    if (bar) {
-      const onScroll = () => {
-        const el = document.querySelector<HTMLElement>('.article-body');
-        if (!el) return;
-        const rect = el.getBoundingClientRect();
-        const scrolled = Math.max(0, -rect.top);
-        const total = el.offsetHeight - window.innerHeight;
-        bar.style.width = total > 0 ? `${Math.min(100, (scrolled / total) * 100)}%` : '0%';
-      };
-      window.addEventListener('scroll', onScroll, { passive: true });
-      onScroll();
-    }
+    let articleCleanup: (() => void) | null = null;
 
-    // TOC active heading highlight
-    const tocLinks = document.querySelectorAll('.toc-item a');
-    if (tocLinks.length > 0) {
-      const headingEls = Array.from(tocLinks).map(a => {
-        const id = decodeURIComponent(a.getAttribute('href')!.slice(1));
-        return document.getElementById(id);
-      }).filter(Boolean) as HTMLElement[];
+    function setupArticlePage() {
+      articleCleanup?.();
+      articleCleanup = null;
 
-      const observer = new IntersectionObserver(
-        (entries) => {
-          for (const entry of entries) {
-            const link = document.querySelector(`.toc-item a[href="#${encodeURIComponent(entry.target.id)}"]`);
-            if (!link) continue;
-            if (entry.isIntersecting) {
-              document.querySelectorAll('.toc-item a.active').forEach(el => el.classList.remove('active'));
-              link.classList.add('active');
+      const cleanups: Array<() => void> = [];
+
+      // Reading progress bar (GPU transform scaleX — zero layout reflow)
+      const bar = document.getElementById('progress-bar');
+      if (bar) {
+        const onScroll = () => {
+          const el = document.querySelector<HTMLElement>('.article-body');
+          if (!el) return;
+          const rect = el.getBoundingClientRect();
+          const scrolled = Math.max(0, -rect.top);
+          const total = el.offsetHeight - window.innerHeight;
+          const ratio = total > 0 ? Math.min(1, scrolled / total) : 0;
+          bar.style.transform = `scaleX(${ratio})`;
+        };
+        window.addEventListener('scroll', onScroll, { passive: true });
+        cleanups.push(() => window.removeEventListener('scroll', onScroll));
+        onScroll();
+      }
+
+      // TOC active heading highlight
+      const tocLinks = document.querySelectorAll('.toc-item a');
+      if (tocLinks.length > 0) {
+        const headingEls = Array.from(tocLinks).map(a => {
+          const id = decodeURIComponent(a.getAttribute('href')!.slice(1));
+          return document.getElementById(id);
+        }).filter(Boolean) as HTMLElement[];
+
+        const observer = new IntersectionObserver(
+          (entries) => {
+            for (const entry of entries) {
+              const link = document.querySelector(`.toc-item a[href="#${encodeURIComponent(entry.target.id)}"]`);
+              if (!link) continue;
+              if (entry.isIntersecting) {
+                document.querySelectorAll('.toc-item a.active').forEach(el => el.classList.remove('active'));
+                link.classList.add('active');
+              }
             }
+          },
+          { rootMargin: '-80px 0px -70% 0px', threshold: 0 }
+        );
+        headingEls.forEach(el => observer.observe(el));
+        cleanups.push(() => observer.disconnect());
+      }
+
+      articleCleanup = () => {
+        for (const fn of cleanups) fn();
+      };
+
+      // Lazy-render Mermaid diagrams only when present on the page
+      const mermaidBlocks = Array.from(document.querySelectorAll<HTMLPreElement>('.article-body pre[data-language="mermaid"]'));
+      if (mermaidBlocks.length > 0) {
+        const renderMermaid = async () => {
+          type MermaidApi = { initialize: (cfg: Record<string, unknown>) => void; run: (opts: { nodes: HTMLElement[] }) => Promise<void> };
+          const w = window as unknown as { __mermaid?: MermaidApi };
+          if (!w.__mermaid) {
+            const mermaidUrl: string = 'https://cdn.jsdelivr.net/npm/mermaid@11/dist/mermaid.esm.min.mjs';
+            const mod = await import(/* @vite-ignore */ mermaidUrl) as { default: MermaidApi };
+            mod.default.initialize({
+              startOnLoad: false,
+              theme: 'base',
+              themeVariables: {
+                primaryColor: '#eef1fb',
+                primaryTextColor: '#1a3a5c',
+                primaryBorderColor: '#334ed5',
+                lineColor: '#6b7080',
+                fontFamily: 'Inter, "PingFang SC", sans-serif',
+              },
+            });
+            w.__mermaid = mod.default;
           }
-        },
-        { rootMargin: '-80px 0px -70% 0px', threshold: 0 }
-      );
-      headingEls.forEach(el => observer.observe(el));
+          const mermaid = w.__mermaid;
+          if (!mermaid) return;
+          const nodes: HTMLElement[] = [];
+          for (const pre of mermaidBlocks) {
+            const code = pre.textContent ?? '';
+            const container = document.createElement('div');
+            container.className = 'mermaid-diagram';
+            container.textContent = code;
+            pre.replaceWith(container);
+            nodes.push(container);
+          }
+          await mermaid.run({ nodes });
+        };
+        void renderMermaid().catch(() => {});
+      }
     }
+
+    document.addEventListener('astro:page-load', setupArticlePage);
+    document.addEventListener('astro:before-swap', () => {
+      articleCleanup?.();
+      articleCleanup = null;
+    });
+    setupArticlePage();
   </script>
 </BaseLayout>
 
@@ -185,9 +246,11 @@ const tocHeadings = headings.filter(h => h.depth <= 3);
   }
   .article-progress-bar {
     height: 100%;
-    width: 0%;
+    width: 100%;
+    transform: scaleX(0);
+    transform-origin: left center;
     background: var(--color-blue);
-    transition: width 80ms linear;
+    transition: transform 80ms linear;
   }
 
   /* ── Page Container ───────────────────── */
@@ -460,6 +523,20 @@ const tocHeadings = headings.filter(h => h.depth <= 3);
   }
 
   /* ── Typography: Images ───────────────── */
+  .article-body :global(.mermaid-diagram) {
+    margin: 28px 0;
+    padding: 18px 14px;
+    border: 1px solid var(--color-silver-light);
+    background: rgba(255, 255, 255, 0.72);
+    overflow-x: auto;
+    display: flex;
+    justify-content: center;
+  }
+  .article-body :global(.mermaid-diagram svg) {
+    max-width: 100%;
+    height: auto;
+  }
+
   .article-body :global(img) {
     max-width: 100%;
     height: auto;
@@ -469,7 +546,11 @@ const tocHeadings = headings.filter(h => h.depth <= 3);
 
   /* ── Typography: Tables ───────────────── */
   .article-body :global(table) {
+    display: block;
     width: 100%;
+    max-width: 100%;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
     border-collapse: collapse;
     margin: 24px 0;
     font-size: 0.9rem;

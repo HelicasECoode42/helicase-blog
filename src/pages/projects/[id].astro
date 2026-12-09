@@ -32,7 +32,7 @@ const eventLabel = (kind: string, action: string, count: number) => {
         <span>{project.status} · {project.phase}</span>
         <span>{project.type}</span>
       </div>
-      <h1>{project.name}</h1>
+      <h1 style={`view-transition-name: project-${project.id}`}>{project.name}</h1>
       <p>{project.summary}</p>
       <div class="project-stack">{project.stack.map(item => <span>{item}</span>)}</div>
     </header>

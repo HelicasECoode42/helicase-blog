@@ -10,7 +10,7 @@ function calcReadingTime(body: string): number {
   return Math.max(1, Math.ceil((cjk / 300) + (en / 200)));
 }
 
-const categories = await Promise.all(siteConfig.categories.map(async category => ({
+const categories = await Promise.all(siteConfig.categories.filter(category => category.key !== 'daily').map(async category => ({
   ...category,
   posts: (await getCollection('blog', ({ data }) => data.category === category.key && !data.draft))
     .sort((a, b) => b.data.date.getTime() - a.data.date.getTime()),
@@ -19,7 +19,7 @@ const totalPosts = categories.reduce((total, category) => total + category.posts
 const toSlug = (id: string) => id.replace(/\//g, '-');
 ---
 
-<BaseLayout title="Writings" description="技术笔记、每日沉淀与评论文章">
+<BaseLayout title="Writings" description="技术笔记与评论文章">
   <main class="writing-page" data-ark-theme="exa" data-ark-depth="moderate" data-ark-mode="writing-index">
     <header class="writing-header">
       <span>PUBLIC NOTES / {String(totalPosts).padStart(2, '0')}</span>
@@ -32,6 +32,7 @@ const toSlug = (id: string) => id.replace(/\//g, '-');
         <input id="blog-search" type="search" placeholder="标题、摘要、标签或正文…" autocomplete="off" />
       </label>
       <div class="writing-filters" id="blog-filters" aria-label="Filter by category">
+        <span class="filter-indicator" id="blog-filter-indicator" aria-hidden="true"></span>
         <button type="button" class="active" data-category="all" aria-pressed="true">ALL <small>{totalPosts}</small></button>
         {categories.map(category => (
           <button type="button" data-category={category.key} aria-pressed="false">{category.label} <small>{category.posts.length}</small></button>
@@ -57,7 +58,7 @@ const toSlug = (id: string) => id.replace(/\//g, '-');
               >
                 <a href={`/blog/${toSlug(post.id)}`}>
                   <time>{post.data.date.toLocaleDateString('zh-CN', { month: '2-digit', day: '2-digit' })}</time>
-                  <strong>{post.data.title}</strong>
+                  <strong style={`view-transition-name: post-${toSlug(post.id)}`}>{post.data.title}</strong>
                   <p>{post.data.summary}</p>
                   <span>{calcReadingTime(post.body ?? '')} min</span>
                 </a>
@@ -74,6 +75,7 @@ const toSlug = (id: string) => id.replace(/\//g, '-');
     function setupWritingDiscovery() {
       const searchInput = document.getElementById('blog-search') as HTMLInputElement | null;
       const filterGroup = document.getElementById('blog-filters');
+      const filterIndicator = document.getElementById('blog-filter-indicator');
       const resultText = document.getElementById('blog-results');
       const emptyText = document.getElementById('blog-empty');
       const postItems = Array.from(document.querySelectorAll<HTMLElement>('.blog-post-item'));
@@ -82,23 +84,87 @@ const toSlug = (id: string) => id.replace(/\//g, '-');
       filterGroup.dataset.ready = 'true';
       let activeCategory = 'all';
 
-      function applyDiscovery() {
+      function moveFilterIndicator(button: HTMLButtonElement | null, animate = true) {
+        if (!filterIndicator || !button) return;
+        const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+        if (!animate || reduced) filterIndicator.style.transition = 'none';
+        else filterIndicator.style.transition = '';
+        filterIndicator.style.opacity = '1';
+        filterIndicator.style.transform = `translateX(${button.offsetLeft}px) scaleX(${button.offsetWidth})`;
+        if (!animate || reduced) {
+          void filterIndicator.offsetWidth;
+          filterIndicator.style.transition = '';
+        }
+      }
+
+      function applyDiscovery(animate = true) {
+        const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
         const query = searchInput?.value.trim().toLocaleLowerCase('zh-CN') ?? '';
+
+        // FLIP First: measure currently visible items before DOM change
+        const firstRects = new Map<HTMLElement, DOMRect>();
+        if (animate && !reduced) {
+          for (const item of postItems) {
+            if (!item.hidden) {
+              item.getAnimations().forEach(a => a.cancel());
+              firstRects.set(item, item.getBoundingClientRect());
+            }
+          }
+        }
+
         let visibleCount = 0;
+        const newlyShown: HTMLElement[] = [];
         for (const item of postItems) {
+          const wasHidden = item.hidden;
           const categoryMatch = activeCategory === 'all' || item.dataset.category === activeCategory;
           const textMatch = !query || (item.dataset.search ?? '').includes(query);
           item.hidden = !(categoryMatch && textMatch);
-          if (!item.hidden) visibleCount += 1;
+          if (!item.hidden) {
+            visibleCount += 1;
+            if (wasHidden) newlyShown.push(item);
+          }
         }
-        for (const section of categorySections) {
+        const visibleSections = categorySections.filter(section => {
           section.hidden = !Array.from(section.querySelectorAll<HTMLElement>('.blog-post-item')).some(item => !item.hidden);
+          return !section.hidden;
+        });
+        for (const section of categorySections) {
+          section.classList.toggle('is-expanded', visibleSections.length === 1 && !section.hidden);
         }
         if (resultText) resultText.textContent = `${visibleCount} ${visibleCount === 1 ? 'writing' : 'writings'}`;
         if (emptyText) emptyText.hidden = visibleCount !== 0;
+
+        // FLIP Last + Invert + Play (pure transform / opacity, interruptible)
+        if (animate && !reduced) {
+          const duration = window.innerWidth >= 768 ? 260 : 340;
+          for (const [item, first] of firstRects) {
+            if (item.hidden) continue;
+            const last = item.getBoundingClientRect();
+            const dx = first.left - last.left;
+            const dy = first.top - last.top;
+            if (Math.abs(dx) > 0.5 || Math.abs(dy) > 0.5) {
+              item.animate(
+                [
+                  { transform: `translate(${dx}px, ${dy}px)` },
+                  { transform: 'translate(0, 0)' },
+                ],
+                { duration, easing: 'ease-in-out' }
+              );
+            }
+          }
+          newlyShown.forEach((item, index) => {
+            item.animate(
+              [
+                { opacity: 0, transform: 'translateY(6px)' },
+                { opacity: 1, transform: 'translateY(0)' },
+              ],
+              { duration: 220, delay: Math.min(index * 24, 120), easing: 'cubic-bezier(0.32, 0.72, 0, 1)', fill: 'both' }
+            );
+          });
+        }
       }
 
-      searchInput.addEventListener('input', applyDiscovery);
+      searchInput.addEventListener('input', () => applyDiscovery(true));
       filterGroup.addEventListener('click', event => {
         const button = (event.target as HTMLElement).closest<HTMLButtonElement>('button[data-category]');
         if (!button) return;
@@ -108,7 +174,15 @@ const toSlug = (id: string) => id.replace(/\//g, '-');
           candidate.classList.toggle('active', active);
           candidate.setAttribute('aria-pressed', String(active));
         }
-        applyDiscovery();
+        moveFilterIndicator(button, true);
+        applyDiscovery(true);
+      });
+
+      const initialBtn = filterGroup.querySelector<HTMLButtonElement>('button.active');
+      moveFilterIndicator(initialBtn, false);
+      window.addEventListener('resize', () => {
+        const currentBtn = filterGroup.querySelector<HTMLButtonElement>('button.active');
+        moveFilterIndicator(currentBtn, false);
       });
     }
     document.addEventListener('astro:page-load', setupWritingDiscovery);
@@ -117,7 +191,7 @@ const toSlug = (id: string) => id.replace(/\//g, '-');
 </BaseLayout>
 
 <style is:global>
-  .writing-page { width: min(1180px, 100%); height: calc(100svh - 36px); margin: 0 auto; padding: 22px 32px 24px; display: grid; grid-template-rows: auto auto minmax(0, 1fr) auto; overflow: hidden; }
+  .writing-page { width: min(1180px, 100%); min-height: calc(100svh - 36px); margin: 0 auto; padding: 22px 32px 72px; }
   .writing-header { display: flex; align-items: baseline; justify-content: space-between; gap: 24px; padding: 8px 0 15px; border-bottom: 1px solid var(--color-deep-blue); }
   .writing-header span,
   .writing-discovery,
@@ -133,15 +207,30 @@ const toSlug = (id: string) => id.replace(/\//g, '-');
   .writing-discovery > p { font-size: .62rem; letter-spacing: .13em; color: var(--color-silver); }
   .writing-discovery input { flex: 1; min-width: 0; padding: 7px 0; border: 0; border-bottom: 1px solid var(--color-silver-light); outline: 0; background: transparent; font: .72rem var(--font-body); color: var(--color-black); }
   .writing-discovery input:focus { border-bottom-color: var(--color-blue); }
-  .writing-filters { display: flex; gap: 14px; }
-  .writing-filters button { padding: 6px 0; border: 0; border-bottom: 1px solid transparent; background: none; font: 550 .62rem var(--font-mono); letter-spacing: .09em; color: var(--color-silver); cursor: pointer; }
+  .writing-filters { position: relative; display: flex; gap: 14px; }
+  .filter-indicator {
+    position: absolute;
+    left: 0;
+    bottom: 0;
+    width: 1px;
+    height: 1.5px;
+    background: var(--color-blue);
+    transform-origin: left center;
+    transform: translateX(0) scaleX(0);
+    opacity: 0;
+    pointer-events: none;
+    transition: transform var(--duration-pill) var(--ease-continuity), opacity var(--duration-micro) ease;
+  }
+  .writing-filters button { padding: 6px 0; border: 0; border-bottom: 1px solid transparent; background: none; font: 550 .62rem var(--font-mono); letter-spacing: .09em; color: var(--color-silver); cursor: pointer; transition: color var(--duration-micro) ease; }
   .writing-filters button small { margin-left: 2px; color: var(--color-silver-light); }
   .writing-filters button:hover,
-  .writing-filters button.active { border-bottom-color: var(--color-blue); color: var(--color-blue); }
+  .writing-filters button.active { color: var(--color-blue); }
   .writing-discovery > p { grid-column: 1 / -1; margin: 0; }
 
-  .category-grid { min-height: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 38px; margin-top: 24px; }
+  .category-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 38px; align-items: start; margin-top: 24px; }
   .writing-category { min-width: 0; }
+  .writing-category.is-expanded { grid-column: 1 / -1; }
+  .writing-category.is-expanded ol { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 38px; }
   .writing-category > header { display: grid; grid-template-columns: 28px minmax(0, 1fr) auto; gap: 10px; align-items: baseline; padding-bottom: 11px; border-bottom: 1px solid var(--color-deep-blue); }
   .writing-category header span,
   .writing-category header em { font-size: .6rem; color: var(--color-blue); font-style: normal; }
@@ -151,7 +240,7 @@ const toSlug = (id: string) => id.replace(/\//g, '-');
   .writing-category li { border-bottom: 1px solid var(--color-silver-light); }
   .writing-category li > a { position: relative; display: block; min-height: 104px; padding: 12px 0 22px; }
   .writing-category time { font-size: .62rem; color: var(--color-blue); }
-  .writing-category strong { display: block; margin-top: 8px; font: 600 .8rem/1.35 var(--font-body); }
+  .writing-category strong { display: block; margin-top: 8px; font: 600 .8rem/1.35 var(--font-body); overflow-wrap: anywhere; }
   .writing-category p { margin-top: 5px; font-size: .72rem; line-height: 1.45; color: var(--color-text-secondary); display: -webkit-box; -webkit-line-clamp: 1; -webkit-box-orient: vertical; overflow: hidden; }
   .writing-category li > a > span { position: absolute; right: 0; bottom: 7px; font-size: .6rem; color: var(--color-silver-light); }
   .writing-category a:hover strong { color: var(--color-blue); }
@@ -160,11 +249,12 @@ const toSlug = (id: string) => id.replace(/\//g, '-');
   .writing-empty { margin-top: 64px; padding: 30px 0; border-top: 1px solid var(--color-silver-light); font: .7rem var(--font-mono); color: var(--color-silver); }
 
   @media (max-width: 760px) {
-    .writing-page { height: auto; min-height: calc(100svh - 36px); padding: 24px 16px 64px; display: block; overflow: visible; }
+    .writing-page { padding: 24px 16px 64px; }
     .writing-header { align-items: center; }
     .writing-discovery { grid-template-columns: 1fr; align-items: stretch; margin-top: 24px; }
     .writing-filters { overflow-x: auto; padding-bottom: 3px; }
     .category-grid { grid-template-columns: 1fr; gap: 42px; margin-top: 38px; }
+    .writing-category.is-expanded ol { grid-template-columns: 1fr; }
     .writing-category li > a { min-height: 116px; }
     .writing-category p { -webkit-line-clamp: 2; }
   }
