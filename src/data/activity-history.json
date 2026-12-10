@@ -3,6 +3,19 @@
   "retentionDays": 400,
   "events": [
     {
+      "id": "github:22791208410",
+      "occurredAt": "2026-12-09T07:36:23.000Z",
+      "source": "github",
+      "project": "CoursePilot-Evo",
+      "repository": "HelicasECoode42/CoursePilot-Evo",
+      "visibility": "public",
+      "kind": "pull_request",
+      "action": "opened",
+      "count": 1,
+      "title": "",
+      "url": "https://github.com/HelicasECoode42/CoursePilot-Evo"
+    },
+    {
       "id": "github:20748202806",
       "occurredAt": "2026-11-20T10:08:12.000Z",
       "source": "github",
