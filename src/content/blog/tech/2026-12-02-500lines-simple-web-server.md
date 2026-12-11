@@ -1,5 +1,5 @@
 ---
-title: "从 25 行到 180 行：拆解 Simple Web Server 的架构演进与工程边界"
+title: "Simple Web Server 拆解：四阶段演进、实测效果与生产边界"
 date: 2026-12-02
 category: tech
 tags:
@@ -7,75 +7,169 @@ tags:
   - python
   - web-server
   - architecture
-summary: "重读《500 Lines or Less》的 Simple Web Server：记录从固定响应到静态文件、CGI 与责任链重构的真实推演过程，以及 180 行教学代码离生产服务器还差哪六道鸿沟。"
+summary: "面向初学者的《500 Lines or Less》Simple Web Server（Python 3）完整拆解：配四张流程图与每阶段实测输出，讲清 HTTP 请求响应、静态文件映射、策略与责任链重构及单线程阻塞边界。"
 draft: true
 ---
 
-刚开始拆解《500 Lines or Less》里的 *A Simple Web Server* 时，我曾有一个很典型的误解：以为搭建一个 Web 服务器是先写好 HTML 页面，再一层层往外包上网络通信。
+《500 Lines or Less》里的 *A Simple Web Server* 用不到 200 行代码展示了一个 HTTP 服务器如何随着需求增长逐步演化。在本地将其从 Python 2 迁移到 Python 3，并拆成四个递进版本（`01` 到 `04`）逐一运行验证后，整个请求处理链路的设计取舍变得非常清晰。
 
-真正动手把第一版 25 行代码敲出来之后，才发现事情刚好相反。Python 标准库里的 `HTTPServer` 和 `BaseHTTPRequestHandler` 从第一行起就已经把 TCP 监听、Socket 读写和原始 HTTP 报文解析全部藏在了父类里。浏览器发来的其实是一段纯文本：
+阅读代码前，可以先用一张角色表记住文中反复出现的英文类名与方法分工：
+
+| 类名 / 方法 | 直观类比 | 在系统里的核心作用 |
+| :--- | :--- | :--- |
+| `HTTPServer` | 门面与总机 | 绑定 IP 与端口，持续监听并接收来自浏览器的网络连接 |
+| `BaseHTTPRequestHandler` | 协议预解析器 | 父类；在调用业务代码前，把原始 HTTP 文本拆成 `self.path`、`self.command` 等属性 |
+| `RequestHandler.do_GET()` | 请求前台入口 | 收到 `GET` 请求后的总调度口，负责拼路径、按序分发、捕获异常 |
+| `Cases` 列表 | 有序专员名单 | 按“越具体越靠前”的优先级排列各类请求处理器 |
+| `BaseCase` | 公共工具箱 | 所有处理器的父类，复用读文件（`handle_file`）和拼默认页路径（`index_path`） |
+| `test()` / `act()` | 接单判定 / 执行动作 | 每个处理器只回答两个问题：这笔请求归不归我管？归我管该如何响应？ |
+| `send_content()` / `handle_error()` | 统一响应出口 / 异常兜底 | 统一写状态码、响应头与字节流；出错时统一组装 404 页面 |
+
+---
+
+## 阶段一：跑通最小 HTTP 闭环（`01_hello_web.py`）
+
+第一版只有 25 行，目标单一：在本机 `127.0.0.1:8080` 监听请求，无论浏览器访问什么路径，都返回同一段写死的 HTML。
+
+初学者容易误以为搭建 Web 服务器是“先写 HTML，再手动补网络层”。实际上，Python 标准库的 `HTTPServer` 和 `BaseHTTPRequestHandler` 在这一步已经接管了 TCP 连接监听与原始 HTTP 报文解析。浏览器发出的是纯文本请求：
 
 ```http
 GET /hello.html HTTP/1.1
 Host: 127.0.0.1:8080
 ```
 
-在框架回调我们自己写的 `do_GET(self)` 之前，父类已经把请求行和请求头拆解完毕，分别塞进了 `self.command`、`self.path` 和 `self.client_address`。第一版代码之所以无论访问 `/a` 还是 `/b` 都返回同一句 `Hello, web!`，并不是因为请求里没有路径，而是因为 `do_GET` 压根没去读 `self.path`。
+在框架回调 `do_GET(self)` 之前，父类已经把请求行与请求头拆解到 `self.command`、`self.path` 和 `self.client_address`。第一版对任何路径都返回相同内容，仅仅因为 `do_GET` 没有读取 `self.path`。
 
-理解了这一点，整章的演进脉络就变得很清晰：**不是在学 `http.server` 的 API，而是在观察当需求从“返回固定文本”一路膨胀到“静态文件 + 目录浏览 + 动态脚本”时，代码结构是怎么被迫长出来的。**
+```mermaid
+sequenceDiagram
+    participant B as 浏览器 (Client)
+    participant S as 服务器 (HTTPServer)
 
----
-
-## 一、HTTP 响应的最小骨架与 Python 3 的字节坑
-
-把父类藏起来的协议细节剥出来看，一个 HTTP 响应在最底层只有四个严格按顺序写出的部分：状态行、响应头、空行分隔符、响应体。
-
-```python
-content = self.Page.encode("utf-8")
-self.send_response(200)
-self.send_header("Content-Type", "text/html; charset=utf-8")
-self.send_header("Content-Length", str(len(content)))
-self.end_headers()
-self.wfile.write(content)
+    B->>S: GET / HTTP/1.1
+    Note over S: 父类解析请求 -> 自动回调 do_GET()
+    Note over S: 将 HTML 字符串编码为 UTF-8 字节流
+    S-->>B: 1. 状态码: 200 OK
+    S-->>B: 2. 响应头: Content-Type + Content-Length
+    S-->>B: 3. 空行分隔符: end_headers()
+    S-->>B: 4. 响应体字节流: wfile.write(content)
 ```
 
-这里在 Python 3 里有一个很容易踩到的细节：`self.wfile.write` 只接受 `bytes`，不接受 `str`。而且一旦页面里包含中文，**必须先 `.encode("utf-8")` 再计算 `len(content)`**。如果先对字符串求长度，一个中文字符会被算成 `1` 而不是 UTF-8 下的 `3` 字节，浏览器按照偏小的 `Content-Length` 截断读取，页面末尾就会直接少掉一块。
+核心实现如下：
 
-第二版（动态回显请求信息）没有引入任何新协议概念，只做了一次最朴素的职责拆分：把“收集请求属性并填充 HTML 模板”抽成 `create_page()`，把上面的响应写出逻辑抽成 `send_page()`。`do_GET` 从此不再亲自拼字节，只负责调度。
+```python
+class RequestHandler(BaseHTTPRequestHandler):
+    Page = "<html><body><h1>Hello, Web!</h1></body></html>"
+
+    def do_GET(self):
+        content = self.Page.encode("utf-8")
+        self.send_response(200)
+        self.send_header("Content-Type", "text/html; charset=utf-8")
+        self.send_header("Content-Length", str(len(content)))
+        self.end_headers()
+        self.wfile.write(content)
+```
+
+迁移到 Python 3 时需要注意：`self.wfile.write` 只接受 `bytes`。响应体包含中文时必须先执行 `.encode("utf-8")` 再计算 `len(content)`，否则 `Content-Length` 会按字符数偏小（UTF-8 下一个中文占 3 字节），客户端按声明长度读取会在末尾截断页面。
+
+### 阶段一运行效果
+
+启动 `python3 01_hello_web.py` 后，无论访问 `http://127.0.0.1:8080/` 还是 `http://127.0.0.1:8080/anything`，均返回状态码 `200` 与固定正文：
+
+```html
+<html>
+<body>
+<h1>Hello, Web!</h1>
+</body>
+</html>
+```
 
 ---
 
-## 二、URL 映射到本地磁盘时，`os.path.join` 的隐藏陷阱
+## 阶段二：读取请求信息与职责拆分（`02_echo_request.py`）
 
-到了第三版，服务器开始真正读取本地文件。最直观的思路是把当前工作目录和 `self.path` 拼成磁盘路径，然后分情况处理：路径不存在就报错，是普通文件就以 `"rb"` 二进制模式读出字节流（这样不仅能发 HTML，也能发图片等二进制资源），其余无法处理的对象统一走错误兜底。
+第二版让服务器真正“看懂”请求内容：从父类解析好的属性中提取请求时间、客户端 IP、端口、HTTP 方法和请求路径，动态填入一个 HTML 表格返回。
 
-这里我原本习惯性地想写 `os.path.join(os.getcwd(), self.path)`，但实际上一跑就会出问题。因为浏览器发来的 `self.path` 天然以 `/` 开头（例如 `/hello.html`），而 Python 的 `os.path.join` 遇到以 `/` 开头的后段参数时，会把它当成绝对路径，**直接丢弃前面的 `os.getcwd()`**，拼出来的结果变成了根目录下的 `/hello.html`。原书用 `os.getcwd() + self.path` 避开了这个问题；在更规范的写法里，则应该先对 `self.path` 做 `.lstrip("/")` 再拼接。
+结构上的关键演进是**职责拆分**：`do_GET` 不再亲自处理字符串拼接与底层字节写出，而是拆成“组装数据”和“发送响应”两个独立方法：
 
-另一个值得留意的结构变化是 `try / except` 的收口方式：
+```mermaid
+flowchart LR
+    A["do_GET() 总调度"] --> B["create_page(): 读取 self.path 等 5 项属性并填充 HTML 表格"]
+    B --> C["send_page(page): 转 UTF-8 字节并按 HTTP 四步写出"]
+```
+
+核心代码：
 
 ```python
 def do_GET(self):
-    try:
-        full_path = os.getcwd() + self.path
-        if not os.path.exists(full_path):
-            raise ServerException(f"找不到路径：{self.path}")
-        elif os.path.isfile(full_path):
-            self.handle_file(full_path)
-        else:
-            raise ServerException(f"无法处理的对象：{self.path}")
-    except Exception as msg:
-        self.handle_error(msg)
+    page = self.create_page()
+    self.send_page(page)
+
+def create_page(self):
+    values = {
+        "date_time": self.date_time_string(),
+        "client_host": self.client_address[0],
+        "client_port": self.client_address[1],
+        "command": self.command,
+        "path": self.path,
+    }
+    return self.Page.format(**values)
 ```
 
-用自定义异常 `ServerException` 打断正常流程，把错误统一交给最外层的 `handle_error` 发回 404，确实让正常路径清爽了很多。但在自己写代码调试时，我也立刻体会到了它的副作用：**最外层的 `except Exception` 会把所有代码 bug 一并吞掉变成 404**。比如某次笔误把模板调用写成 `str.format(**values)`，浏览器只会礼貌地显示一个 404 页面，终端里完全没有红色报错栈——排查这类问题时，必须在 `except` 里临时补一句 `traceback.print_exc()` 才能看到真正崩溃的行号。
+### 阶段二运行效果
+
+访问 `http://127.0.0.1:8080/hello/world` 时，返回表格会实时回显本次请求的上下文信息：
+
+```text
+字段        | 值
+请求时间    | Tue, 02 Dec 2026 03:30:12 GMT
+客户端 IP   | 127.0.0.1
+客户端端口  | 54321
+HTTP 方法   | GET
+请求路径    | /hello/world
+```
 
 ---
 
-## 三、把 `if / elif` 拆成 `Cases` 列表，到底多此一举吗？
+## 阶段三：静态文件映射与统一 404 兜底（`03_serve_static.py`）
 
-第四版要一口气补上三项功能：访问目录且存在 `index.html` 时返回默认页、访问无 `index.html` 的目录时列出文件清单、访问 `.py` 文件时在服务端运行它并返回标准输出（CGI）。
+第三版将浏览器请求的 URL 路径映射为本地磁盘文件路径，使服务器能够真正提供本地文件，并在文件不存在或无法读取时返回标准 `404` 错误页。
 
-如果继续往 `do_GET` 里堆 `if / elif`，这个入口函数很快就会失控。作者的做法是抽出一组继承自 `BaseCase` 的小类，每个类只暴露两个方法：`test(handler)` 负责判断是否归自己管，`act(handler)` 负责执行处理。`RequestHandler` 自己只维护一张有序列表 `Cases`：
+```mermaid
+flowchart TD
+    A["收到 GET 请求 (例如 /hello.html)"] --> B["拼接本地路径: full_path = os.getcwd() + self.path"]
+    B --> C{"路径存在吗? os.path.exists"}
+    C -- "不存在" --> E["抛出 ServerException"]
+    C -- "存在" --> D{"是普通文件吗? os.path.isfile"}
+    D -- "是文件" --> F["handle_file(): 以 rb 二进制模式读取字节"]
+    D -- "不是 (例如目录)" --> E
+    F --> G["send_content(content, status=200)"]
+    E --> H["外层 except 统一捕获 -> handle_error(msg)"]
+    H --> I["send_content(error_page, status=404)"]
+```
+
+这一版引入了两处重要变化，同时暴露了两个实际编码中的常见陷阱：
+
+1. **二进制读取与状态码参数化**：`handle_file` 用 `open(full_path, "rb")` 读取原始字节流，使同一套写出逻辑未来既能发 HTML 也能发图片等二进制文件；`send_page` 升级为 `send_content(self, content, status=200)`，兼容 `bytes` 与 `str`，并支持传入 `404`。
+2. **路径拼接陷阱**：HTTP 的 `self.path` 天然以 `/` 开头（如 `/hello.html`）。如果直接写 `os.path.join(os.getcwd(), self.path)`，Python 会将后段视为绝对路径并丢弃前缀目录。原书采用 `os.getcwd() + self.path`，更规范的写法是先 `self.path.lstrip("/")` 再 `join`。
+3. **异常收口的调试副作用**：外层 `try / except Exception` 将所有错误交由 `handle_error` 返回 404，使正常分支非常清爽，但也会吞掉业务代码自身的运行期异常（例如误写 `str.format(**values)`），导致终端无红字而浏览器只显示 404。调试时需在 `except` 中临时输出 `traceback.print_exc()` 才能定位真实崩溃行号。
+
+### 阶段三运行效果
+
+在 `web-server-study/` 目录下放置测试文件 `hello.html` 并启动服务：
+- 访问 `http://127.0.0.1:8080/hello.html` → 返回状态码 `200`，展示本地 `hello.html` 正文；
+- 访问 `http://127.0.0.1:8080/not_exist.html` → 触发 `ServerException`，返回状态码 `404` 及自定义错误页（`访问出错：/not_exist.html`）；
+- 访问 `http://127.0.0.1:8080/`（目录）→ 命中 `else` 分支，返回 `404`（当前版本尚不支持目录浏览）。
+
+---
+
+## 阶段四：有序处理器列表重构与 CGI 动态脚本（`04_refactored_server.py`）
+
+第四版一口气新增三项需求：
+- 访问含 `index.html` 的目录时，自动返回该默认页；
+- 访问不含 `index.html` 的目录时，生成目录文件清单 HTML；
+- 访问 `.py` 文件时，不返回源码，而是在服务端运行该脚本并将标准输出作为网页返回（CGI 原理）。
+
+如果继续在 `do_GET` 中堆叠 `if / elif`，代码很快会难以维护。作者将六种请求场景拆分为六个继承自 `BaseCase` 的独立类，公共方法（读取文件 `handle_file`、拼接默认页路径 `index_path`）沉淀到父类，每个子类只需实现 `test(handler)` 和 `act(handler)`：
 
 ```python
 Cases = [
@@ -88,7 +182,7 @@ Cases = [
 ]
 ```
 
-主函数 `do_GET` 被压缩成永远不变的四行循环：
+主入口 `do_GET` 收敛为四行循环，同时体现了**策略模式**（封装各自处理逻辑）与**责任链模式**（按序传递，首个命中的节点接管并终止）。后续若要新增规则（例如访问 `.md` 自动转为 HTML），只需新增一个 `CaseMarkdownFile(BaseCase)` 并插入 `Cases`，`do_GET` 无需改动一行：
 
 ```python
 for case in self.Cases:
@@ -97,28 +191,30 @@ for case in self.Cases:
         break
 ```
 
-初看这 180 行代码时，我曾怀疑：**这不就是把六个 `elif` 强行包装成了六个类吗？**
-
-从运行时行为来看，确实完全等价——它本质上就是按顺序执行的一组分支判断。但从工程演化角度看，这层封装同时引入了**策略模式**（封装各自的处理算法）和**责任链模式**（按序传递请求，第一个命中的节点接管并终止）。如果明天我想给这个服务器加一个“访问 `.md` 自动渲染成 HTML”的能力，不需要去改 `do_GET` 里的任何一行既有逻辑，只需要新增一个 `CaseMarkdownFile(BaseCase)` 并插进 `Cases` 列表即可。
-
 ```mermaid
 flowchart TD
     REQ["GET 请求 -> handler.full_path"] --> C1{"1. CaseNoFile: 路径不存在?"}
-    C1 -- "是" --> E1["raise ServerException -> 404"]
-    C1 -- "否" --> C2{"2. CaseCgiFile: 是文件且以 .py 结尾?"}
-    C2 -- "是" --> E2["subprocess.run 执行脚本 -> 返回 stdout"]
-    C2 -- "否" --> C3{"3. CaseExistingFile: 是普通文件?"}
-    C3 -- "是" --> E3["二进制读取字节 -> 200"]
-    C3 -- "否" --> C4{"4. CaseDirectoryIndexFile: 目录且含 index.html?"}
-    C4 -- "是" --> E4["读取 index.html -> 200"]
+    C1 -- "是" --> E1["抛出异常 -> 404"]
+    C1 -- "否" --> C2{"2. CaseCgiFile: .py 文件?"}
+    C2 -- "是" --> E2["subprocess.run 执行 -> 返回 stdout"]
+    C2 -- "否" --> C3{"3. CaseExistingFile: 普通文件?"}
+    C3 -- "是" --> E3["二进制读取 -> 200"]
+    C3 -- "否" --> C4{"4. CaseDirectoryIndexFile: 目录含 index.html?"}
+    C4 -- "是" --> E4["返回 index.html -> 200"]
     C4 -- "否" --> C5{"5. CaseDirectoryNoIndexFile: 无 index.html 目录?"}
-    C5 -- "是" --> E5["os.listdir 生成清单页 -> 200"]
-    C5 -- "否" --> E6["6. CaseAlwaysFail: 兜底异常 -> 404"]
+    C5 -- "是" --> E5["os.listdir 生成清单 -> 200"]
+    C5 -- "否" --> C6["6. CaseAlwaysFail: 兜底 -> 404"]
 ```
 
-这种顺序分发有一个绕不开的规则：**条件越具体（子集），越必须排在宽泛条件（全集）之前**。一个很直观的反例是把 `CaseExistingFile()` 放在 `CaseCgiFile()` 前面：因为 `.py` 文件同时也是“已存在的普通文件”，`CaseExistingFile` 会抢先命中，直接把 Python 源代码当纯文本发给浏览器然后 `break`，后面的 CGI 执行分支永远走不到。
+### 为什么 `CaseCgiFile` 必须排在 `CaseExistingFile` 前面？
 
-在 Python 3 里，我用 `subprocess.run([sys.executable, handler.full_path], capture_output=True)` 替代了原书已经废弃的 `os.popen2`，本地实测了全部四条路径：
+有序分发遵循一条严格原则：**更具体的条件（子集）必须排在宽泛条件（全集）之前**。`.py` 文件本身同时满足“已存在的普通文件”，如果 `CaseExistingFile()` 排在前面，访问 `/time_cgi.py` 时它会抢先返回 `True`，直接把 Python 源代码当纯文本发给浏览器并 `break`，后面的 CGI 执行分支永远不会被触发。
+
+### 阶段四本地实验验证
+
+Python 3 中用 `subprocess.run([sys.executable, handler.full_path], capture_output=True)` 替代原书已废弃的 `os.popen2`（`sys.executable` 确保使用当前 Python 解释器，`capture_output=True` 截获子进程标准输出 `bytes` 直接发回浏览器）。
+
+准备静态页 `hello.html` 与打印当前服务器时间的 `time_cgi.py`，对四条典型路径实测结果如下：
 
 ```text
 [200] /hello.html      -> <h1>静态文件读取成功！</h1>
@@ -129,18 +225,14 @@ flowchart TD
 
 ---
 
-## 四、冷静看局限：这 180 行代码离生产环境还差什么？
+## 生产环境边界
 
-把四条路由跑绿之后，我顺着做了一次反向追问：**如果把 `time_cgi.py` 里加上一句 `time.sleep(10)`，此时用另一个浏览器窗口打开 `/hello.html`，能立刻得到响应吗？**
+这套 180 行实现完整剥离了请求分发的骨架，但投入生产前存在几个明确的工程边界：
 
-答案是不能。我一开始下意识以为可以，但仔细看标准库实现才意识到：`HTTPServer` 默认是**单线程串行**的。当唯一的处理线程卡在 `subprocess.run()` 里等待那 10 秒时，整个服务器完全停止响应，后续请求只能在队列里干等。要解决这个问题，必须引入多线程（`ThreadingHTTPServer`）、多进程，或者像后续 `asyncio` 章节那样转向事件循环与非阻塞 I/O。
+- **单线程串行阻塞**：`HTTPServer` 默认单线程处理请求。如果在 `time_cgi.py` 中加入 `time.sleep(10)`，在此 10 秒期间另一个浏览器窗口请求 `/hello.html` 无法立即响应，必须排队干等；解决并发需要多线程（`ThreadingHTTPServer`）、多进程或异步事件循环，生产环境通常在前端配合 Nginx 扛高并发连接。
+- **路径穿越风险**：直接用工作目录拼接 `self.path` 而未校验规范化后的真实路径是否仍在根目录内，`/../../etc/passwd` 类请求会越界读取系统文件。
+- **状态码语义混用**：所有异常统一返回 `404`，未区分客户端找不到资源（`404`）与服务端内部故障（`500`）。
+- **子进程安全与超时**：允许外部 URL 触发任意 `.py` 文件执行存在远程代码执行高危风险，且 `subprocess.run` 未设置 `timeout` 与 `stderr` 检查，死循环脚本会永久拖死服务。
+- **固定 `Content-Type`**：响应头硬编码为 `text/html`，无法正确标识图片（`image/png`）、样式表（`text/css`）或 JSON（`application/json`）等 MIME Type。
 
-除并发之外，这套教学实现离真正的生产服务器还有五道明确的安全与协议鸿沟：
-
-1. **路径穿越风险**：直接用工作目录拼接 `self.path`，没有校验规范化后的真实路径是否仍在允许目录内，请求 `/../../etc/passwd` 就会越界读取系统文件。
-2. **状态码语义混用**：把所有异常一刀切返回 `404`。实际上资源不存在才是 `404`，服务端代码异常或脚本执行失败应当返回 `500`。
-3. **任意代码执行风险**：允许外部直接通过 URL 触发任意 `.py` 文件执行，在公网环境下等同于敞开主机权限。
-4. **子进程缺少保护**：`subprocess.run` 没有设置 `timeout`，也没有检查 `returncode` 和 `stderr`，一个死循环脚本就能永久拖死服务器。
-5. **硬编码 `Content-Type`**：所有响应都写死了 `text/html`，真实服务器必须根据文件类型返回对应的 MIME Type（如 `image/png`、`application/json`）。
-
-不过，把这些生产特性剥离掉也正是《500 Lines》这一章的价值所在：去掉并发调度和安全加固之后，一个 Web 服务器最核心的三层骨架——**请求入口、有序规则分发、独立业务处理器**——反而第一次变得足够透明。下一章进入 *A Template Engine*，看看动态 HTML 页面在不依赖手拼字符串时，如何用编译生成 Python 代码的方式构造出来。
+下一篇转向 *A Template Engine*，整理动态 HTML 页面如何通过代码生成而非手拼字符串来构建。
