@@ -45,7 +45,7 @@ export function aggregateHistory(events: HistoryEvent[]): ActivityItem[] {
   const buckets = new Map<string, {
     date: string;
     project: string;
-    commits: number;
+    pushes: number;
     discussions: number;
     releases: string[];
     pullRequests: Record<'opened' | 'merged' | 'closed', number>;
@@ -59,13 +59,13 @@ export function aggregateHistory(events: HistoryEvent[]): ActivityItem[] {
     const key = `${date}\u0000${event.project}`;
     if (event.source === 'legacy-github-summary' && exactKeys.has(key)) continue;
     if (!buckets.has(key)) buckets.set(key, {
-      date, project: event.project, commits: 0, discussions: 0, releases: [],
+      date, project: event.project, pushes: 0, discussions: 0, releases: [],
       pullRequests: { opened: 0, merged: 0, closed: 0 },
       issues: { opened: [], closed: [] },
     });
     const bucket = buckets.get(key)!;
     if (event.source === 'legacy-github-summary') bucket.legacy = event;
-    else if (event.kind === 'push') bucket.commits += event.count;
+    else if (event.kind === 'push') bucket.pushes += 1;
     else if (event.kind === 'pull_request' && event.action in bucket.pullRequests) {
       bucket.pullRequests[event.action as keyof typeof bucket.pullRequests] += event.count;
     } else if (event.kind === 'issue' && event.action in bucket.issues) {
@@ -81,7 +81,7 @@ export function aggregateHistory(events: HistoryEvent[]): ActivityItem[] {
       count: bucket.legacy.count, visibility: 'public', timePrecision: 'day' as const,
     };
     const actions: string[] = [];
-    if (bucket.commits) actions.push(`${bucket.commits} 个提交`);
+    if (bucket.pushes) actions.push(`${bucket.pushes} 次推送`);
     if (bucket.pullRequests.opened) actions.push(`开启 ${bucket.pullRequests.opened} 个 PR`);
     if (bucket.pullRequests.merged) actions.push(`合并 ${bucket.pullRequests.merged} 个 PR`);
     if (bucket.pullRequests.closed) actions.push(`关闭 ${bucket.pullRequests.closed} 个 PR`);
@@ -90,7 +90,7 @@ export function aggregateHistory(events: HistoryEvent[]): ActivityItem[] {
     if (bucket.discussions) actions.push('参与讨论');
     if (bucket.releases.length) actions.push(`发布 ${bucket.releases.join('、')}`);
     const highlights = [...bucket.issues.opened, ...bucket.issues.closed].filter(Boolean).slice(0, 2);
-    const count = bucket.commits + bucket.pullRequests.opened + bucket.pullRequests.merged
+    const count = bucket.pushes + bucket.pullRequests.opened + bucket.pullRequests.merged
       + bucket.pullRequests.closed + bucket.issues.opened.length + bucket.issues.closed.length
       + bucket.discussions + bucket.releases.length;
     return {
