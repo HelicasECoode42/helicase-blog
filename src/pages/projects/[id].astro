@@ -13,8 +13,8 @@ export function getStaticPaths() {
 const { project } = Astro.props;
 const activity = getProjectActivity(project);
 const history = getProjectHistory(project, 8);
-const eventLabel = (kind: string, action: string, count: number) => {
-  if (kind === 'push') return `${count} COMMIT${count > 1 ? 'S' : ''}`;
+const eventLabel = (kind: string, action: string) => {
+  if (kind === 'push') return 'PUSH';
   if (kind === 'pull_request') return `PR · ${action}`;
   if (kind === 'issue') return `ISSUE · ${action}`;
   if (kind === 'discussion') return 'DISCUSSION';
@@ -67,7 +67,7 @@ const eventLabel = (kind: string, action: string, count: number) => {
             <li>
               <a href={item.url}>
                 <time>{shanghaiDateKey(item.occurredAt)}</time>
-                <span>{eventLabel(item.kind, item.action, item.count)}</span>
+                <span>{eventLabel(item.kind, item.action)}</span>
                 <p>{item.title || item.repository}</p>
               </a>
             </li>

@@ -1,5 +1,20 @@
 [
   {
+    "id": "pressroom",
+    "name": "PressRoom",
+    "type": "publishing tool",
+    "status": "active",
+    "phase": "building",
+    "summary": "面向同人本制作的排版与印刷预览工具。",
+    "current": "改进封面展开图裁切和书脊预览",
+    "next": "核对不同书脊厚度下的裁切和导出效果",
+    "stack": ["React", "TypeScript", "Typst"],
+    "githubRepos": ["HelicasECoode42/PressRoom"],
+    "visibility": "public",
+    "links": [{"label": "GitHub", "url": "https://github.com/HelicasECoode42/PressRoom"}],
+    "notes": []
+  },
+  {
     "id": "helicase",
     "name": "HELICASE",
     "type": "personal product",

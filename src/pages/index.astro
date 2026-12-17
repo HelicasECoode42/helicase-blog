@@ -1,4 +1,5 @@
 ---
+import Repositories from '../components/Repositories.astro';
 import { getCollection } from 'astro:content';
 import siteConfig from '../data/site-config.json';
 import BaseLayout from '../layouts/BaseLayout.astro';
@@ -6,7 +7,7 @@ import EntryLoading from '../components/EntryLoading.astro';
 import BackgroundDebris from '../components/BackgroundDebris.astro';
 import Profile from '../components/modules/Profile.astro';
 import MusicPlayer from '../components/modules/MusicPlayer.astro';
-import projects from '../data/projects.json';
+import { activeProjects } from '../lib/work';
 import { buildActivityFeed } from '../lib/activity-feed';
 import { getProjectActivity } from '../lib/project-activity';
 
@@ -23,8 +24,7 @@ const recentPosts = catEntries
   .flatMap(category => category.posts)
   .sort((a, b) => b.data.date.getTime() - a.data.date.getTime())
   .slice(0, 4);
-const activeProjects = projects.filter(project => project.status === 'active' && project.visibility === 'public');
-const focusProject = activeProjects.find(project => project.id === 'echoforge') || activeProjects[0];
+const focusProject = activeProjects[0];
 const supportingProjects = activeProjects.filter(project => project.id !== focusProject?.id).slice(0, 2);
 ---
 
@@ -72,7 +72,7 @@ const supportingProjects = activeProjects.filter(project => project.id !== focus
             <div>
               <span>{focusProject.current}</span>
               <em data-project-activity={focusProject.githubRepos.length > 0 ? JSON.stringify(activity.activitySeries) : undefined}>
-                {focusProject.githubRepos.length > 0 ? <><output data-project-days="7">{activity.last7Days}</output> / 7d</> : focusProject.phase}
+                {focusProject.githubRepos.length > 0 ? <><output data-project-days="7">{activity.last7Days}</output> 活动 / 7d</> : focusProject.phase}
               </em>
             </div>
           </a>
@@ -86,12 +86,13 @@ const supportingProjects = activeProjects.filter(project => project.id !== focus
               <p>{project.current}</p>
               {project.githubRepos.length > 0 && (
                 <em data-project-activity={JSON.stringify(activity.activitySeries)}>
-                  <output data-project-days="7">{activity.last7Days}</output> / 7d
+                  <output data-project-days="7">{activity.last7Days}</output> 活动 / 7d
                 </em>
               )}
             </a>
           )})}
         </div>
+        <Repositories compact />
       </div>
 
       <div class="writings-column" aria-labelledby="writings-heading">
@@ -384,14 +385,13 @@ const supportingProjects = activeProjects.filter(project => project.id !== focus
   }
   .home-footer nav a:hover { color: var(--color-blue); }
 
-  /* ── Desktop Single-Screen Fit (zero vertical scroll) ── */
+  /* ── Desktop layout ── */
   @media (min-width: 901px) and (min-height: 620px) {
     .homepage {
-      height: calc(100svh - 36px);
-      min-height: 0;
+      min-height: calc(100svh - 36px);
       padding: 24px 28px 20px;
       gap: 24px;
-      overflow: hidden;
+      overflow: visible;
     }
 
     .homepage :global(.profile-avatar) { width: 78px; height: 78px; margin-bottom: 6px; }

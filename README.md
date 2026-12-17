@@ -39,7 +39,7 @@ flowchart LR
 npm run sync:activity-history
 ```
 
-`.github/workflows/sync-activity-history.yml` 每天北京时间 22:30 自动执行同一命令，也支持在 GitHub Actions 手动触发。只有历史文件确实变化时才提交到 `main`；该提交随后触发 Cloudflare 构建。
+`.github/workflows/sync-activity-history.yml` 每小时第 23 分钟 同步活动并执行 `node scripts/github-snapshot.mjs`，也支持在 GitHub Actions 手动触发。只有历史文件确实变化时才提交到 `main`；该提交随后触发 Cloudflare 构建。
 
 同步规则：
 
@@ -207,3 +207,7 @@ npm run smoke:site -- https://helicase.xin
 ## License
 
 [MIT](./LICENSE)
+
+### 公开仓库与精选项目
+
+在 src/data/work-settings.json 设置 pinnedProject（项目 ID，空字符串按最近活动排序）和 hiddenRepositories（完整 owner/repo，仅影响自动仓库列表）。手写项目仍通过 projects.json 管理。公开仓库统计取本人名下公开仓库默认分支最近 30 天的作者提交，按仓库内 SHA 去重，日期使用 committer.date。快照仅在内容变化时写入。活动时间线按推送事件计数，Issue、PR 单列。手动运行 Sync activity history 可初始化快照。

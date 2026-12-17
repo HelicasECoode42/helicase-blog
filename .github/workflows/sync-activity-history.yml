@@ -2,7 +2,7 @@ name: Sync activity history
 
 on:
   schedule:
-    - cron: '30 14 * * *'
+    - cron: '23 * * * *'
   workflow_dispatch:
 
 permissions:
@@ -33,7 +33,12 @@ jobs:
         run: npm ci
 
       - name: Merge public GitHub events
-        run: npm run sync:activity-history
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          node --test scripts/github-snapshot.test.mjs
+          npm run sync:activity-history
+          node scripts/github-snapshot.mjs
 
       - name: Validate public data
         run: npm run check:data
@@ -43,13 +48,13 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          if git diff --quiet -- src/data/activity-history.json; then
+          if git diff --quiet -- src/data/activity-history.json src/data/github-snapshot.json; then
             echo "No new public activity."
             exit 0
           fi
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add src/data/activity-history.json
+          git add src/data/activity-history.json src/data/github-snapshot.json
           git commit -m "chore: sync activity history"
           gh auth setup-git
           git pull --rebase origin main

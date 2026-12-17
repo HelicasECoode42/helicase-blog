@@ -1,12 +1,9 @@
 ---
 import BaseLayout from '../layouts/BaseLayout.astro';
 import profile from '../data/profile.json';
-import projects from '../data/projects.json';
+import { activeProjects } from '../lib/work';
 
-const featuredIds = ['echoforge', 'ai-pr-review', 'helicase'];
-const featured = featuredIds
-  .map(id => projects.find(project => project.id === id))
-  .filter((project): project is (typeof projects)[number] => Boolean(project && project.visibility === 'public'));
+const featured = activeProjects.slice(0, 3);
 const featuredNotes: Record<string, string> = {
   echoforge: '我拿它试 Agent 评测和 harness，很多地方还在验证。',
   'ai-pr-review': '想让 AI 审查给出能核对的证据，少一点看似正确的误报。',

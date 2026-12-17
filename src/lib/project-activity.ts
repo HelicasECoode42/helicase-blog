@@ -19,6 +19,10 @@ interface GitHubHistoryEvent {
   visibility: string;
 }
 
+function actionCount(event: GitHubHistoryEvent) {
+  return event.kind === 'push' ? 1 : Math.max(1, Number(event.count) || 1);
+}
+
 export interface ProjectActivityStats {
   lastActivityAt: string | null;
   lastActivityDate: string | null;
@@ -54,7 +58,7 @@ export function getProjectActivity(project: ProjectActivitySource, now = new Dat
     return events.reduce((total, event) => {
       const occurredAt = Date.parse(event.occurredAt);
       return occurredAt >= cutoff && occurredAt <= nowMs
-        ? total + Math.max(1, Number(event.count) || 1)
+        ? total + actionCount(event)
         : total;
     }, 0);
   };
@@ -65,7 +69,7 @@ export function getProjectActivity(project: ProjectActivitySource, now = new Dat
     lastActivityDate: latest ? shanghaiDateKey(latest) : null,
     last7Days: countSince(7),
     last30Days: countSince(30),
-    activitySeries: events.map(event => [event.occurredAt, Math.max(1, Number(event.count) || 1)]),
+    activitySeries: events.map(event => [event.occurredAt, actionCount(event)]),
   };
 }
 
@@ -87,6 +91,6 @@ export function getProjectHistory(project: ProjectActivitySource, limit = 8): Pr
       action: event.action || 'updated',
       title: event.title || '',
       url: event.url || `https://github.com/${event.repository}`,
-      count: Math.max(1, Number(event.count) || 1),
+      count: actionCount(event),
     }));
 }

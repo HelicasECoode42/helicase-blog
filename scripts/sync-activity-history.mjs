@@ -39,7 +39,7 @@ function normalizeGithubEvent(event) {
     const commits = Array.isArray(event.payload?.commits) ? event.payload.commits : [];
     return {
       ...base, kind: 'push', action: 'created',
-      count: Number(event.payload?.distinct_size || event.payload?.size || commits.length || 1),
+      count: 1,
       title: compact(commits.map(commit => commit.message).filter(Boolean).join('；')),
       url: githubUrl(event),
     };
@@ -123,13 +123,17 @@ try {
 
   const headers = { Accept: 'application/vnd.github+json', 'User-Agent': 'helicase-activity-history' };
   if (process.env.GITHUB_TOKEN) headers.Authorization = `Bearer ${process.env.GITHUB_TOKEN}`;
-  const response = await fetch(`https://api.github.com/users/${config.github.username}/events/public?per_page=100`, {
-    headers,
-    signal: AbortSignal.timeout(10_000),
-  });
-  if (!response.ok) throw new Error(`GitHub history sync failed: ${response.status}`);
-  const payload = await response.json();
-  if (!Array.isArray(payload)) throw new Error('GitHub history sync returned an invalid payload.');
+  const payload = [];
+  for (let page = 1; page <= 3; page++) {
+    const response = await fetch(`https://api.github.com/users/${config.github.username}/events/public?per_page=100&page=${page}`, {
+      headers, signal: AbortSignal.timeout(10_000),
+    });
+    if (!response.ok) throw new Error(`GitHub history sync failed: ${response.status}`);
+    const batch = await response.json();
+    if (!Array.isArray(batch)) throw new Error('Invalid GitHub events response');
+    payload.push(...batch);
+    if (!response.headers.get('link')?.includes('rel="next"')) break;
+  }
 
   const fetched = payload.filter(event => event?.id && event?.created_at).map(normalizeGithubEvent).filter(Boolean);
   const byId = new Map(current.events.map(event => [event.id, event]));

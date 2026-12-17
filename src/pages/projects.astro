@@ -1,12 +1,9 @@
 ---
+import Repositories from '../components/Repositories.astro';
 import BaseLayout from '../layouts/BaseLayout.astro';
-import projects from '../data/projects.json';
+import { activeProjects } from '../lib/work';
 
-const selected = projects.filter(project => project.visibility === 'public' && project.status === 'active');
-const ordered = [
-  ...selected.filter(project => project.id === 'echoforge'),
-  ...selected.filter(project => project.id !== 'echoforge'),
-];
+const ordered = activeProjects;
 ---
 
 <BaseLayout title="Work" description="核心项目、持续实验与公开作品">
@@ -58,6 +55,7 @@ const ordered = [
         ))}
       </div>
     </div>
+    <div id="repos"><Repositories /></div>
   </main>
 
   <script>
@@ -115,13 +113,13 @@ const ordered = [
 <style is:global>
   .work-page {
     width: min(1240px, 100%);
-    height: calc(100svh - 36px);
+    min-height: calc(100svh - 36px);
     margin: 0 auto;
     padding: 22px 32px 24px;
     display: grid;
-    grid-template-rows: auto minmax(0, 1fr);
+    grid-template-rows: auto minmax(520px, auto) auto;
     gap: 18px;
-    overflow: hidden;
+    overflow: visible;
   }
   .work-header {
     display: flex;

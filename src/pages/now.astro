@@ -2,15 +2,14 @@
 import { getCollection } from 'astro:content';
 import BaseLayout from '../layouts/BaseLayout.astro';
 import SignalInstrument from '../components/modules/SignalInstrument.astro';
-import projects from '../data/projects.json';
+import { activeProjects } from '../lib/work';
 import { buildActivityFeed, buildHeatmapDays, countActivitiesByDay, shanghaiDateKey } from '../lib/activity-feed';
 import { getProjectActivity } from '../lib/project-activity';
 
 const publishedPosts = await getCollection('blog', ({ data }) => !data.draft);
 const visible = buildActivityFeed(publishedPosts);
 const { days, activeDays } = buildHeatmapDays(visible);
-const activeProjects = projects.filter(project => project.status === 'active' && project.visibility === 'public');
-const focusProject = activeProjects.find(project => project.id === 'echoforge') || activeProjects[0];
+const focusProject = activeProjects[0];
 const secondaryProjects = activeProjects.filter(project => project.id !== focusProject?.id);
 const activityCounts = countActivitiesByDay(visible);
 const todayKey = shanghaiDateKey(new Date());
@@ -106,8 +105,8 @@ const sourceCounts = visible.reduce((counts, item) => {
             <strong>{project.name}</strong>
             <p>{project.current}</p>
             {activity.lastActivityDate
-              ? <em data-project-activity={JSON.stringify(activity.activitySeries)}><output data-project-days="7">{activity.last7Days}</output> / 7d</em>
-              : <em>NO PUBLIC REPO</em>}
+              ? <em data-project-activity={JSON.stringify(activity.activitySeries)}><output data-project-days="7">{activity.last7Days}</output> 活动 / 7d</em>
+              : <em>暂无公开活动</em>}
           </a>
         )})}
       </div>

@@ -1,0 +1,29 @@
+---
+import { repositories, updatedAt } from '../lib/work';
+import integrations from '../data/integrations.json';
+const { compact = false } = Astro.props;
+const rows = compact ? repositories.filter(repo => repo.dates.length).slice(0,3) : repositories;
+const profile = 'https://github.com/' + integrations.github.username + '?tab=repositories';
+---
+{(!compact || rows.length > 0) && (
+  <section class="repos" aria-label="公开仓库">
+    <header><a href={compact ? '/projects#repos' : profile}>公开仓库 ↗</a>
+      <small>本人提交 · 默认分支 · 30 天</small>
+    </header>
+    {rows.map(repo => (
+      <a class="repo" href={'https://github.com/' + repo.name}>
+        <span>{repo.name.split('/')[1]}</span><strong>{repo.dates.length}</strong>
+      </a>
+    ))}
+    {!compact && <small>{updatedAt ? '快照更新于 ' + new Date(updatedAt).toLocaleString('zh-CN', {timeZone:'Asia/Shanghai'}) + '（上海）' : '等待首次同步 · 可前往 GitHub 查看'}</small>}
+  </section>
+)}
+<style>
+  .repos {margin:2rem 0; min-width:0}
+  header,.repo {display:flex; align-items:baseline; justify-content:space-between; gap:1rem; flex-wrap:wrap; padding:.65rem 0}
+  a {color:inherit;text-decoration:none}
+  a:hover {text-decoration:underline}
+  .repo {border-top:1px solid color-mix(in srgb,currentColor 15%,transparent);font: .9rem monospace}
+  span {overflow-wrap:anywhere}
+  small {opacity:.72}
+</style>
