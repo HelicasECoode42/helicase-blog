@@ -81,6 +81,19 @@
       "url": "https://github.com/HelicasECoode42/ai-pr-review"
     },
     {
+      "id": "github:31088337455",
+      "occurredAt": "2026-12-23T09:12:43.000Z",
+      "source": "github",
+      "project": "AI PR Review",
+      "repository": "HelicasECoode42/ai-pr-review",
+      "visibility": "public",
+      "kind": "push",
+      "action": "created",
+      "count": 1,
+      "title": "",
+      "url": "https://github.com/HelicasECoode42/ai-pr-review"
+    },
+    {
       "id": "github:24543427671",
       "occurredAt": "2026-12-23T08:18:14.000Z",
       "source": "github",
@@ -92,6 +105,19 @@
       "count": 1,
       "title": "feat(agent): 设计「仓库主 Agent + PR 拆解子 Agent」实现跨 PR 持久化认知与文档漂移维护",
       "url": "https://github.com/HelicasECoode42/ai-pr-review/issues/50"
+    },
+    {
+      "id": "github:31079875116",
+      "occurredAt": "2026-12-23T08:18:14.000Z",
+      "source": "github",
+      "project": "AI PR Review",
+      "repository": "HelicasECoode42/ai-pr-review",
+      "visibility": "public",
+      "kind": "push",
+      "action": "created",
+      "count": 1,
+      "title": "",
+      "url": "https://github.com/HelicasECoode42/ai-pr-review"
     },
     {
       "id": "github:24543427206",
@@ -131,6 +157,19 @@
       "count": 1,
       "title": "perf(grounded): 修复 discovery/verification 前缀缓存失效与 no_new_evidence 多余轮次",
       "url": "https://github.com/HelicasECoode42/ai-pr-review/issues/48"
+    },
+    {
+      "id": "github:31077718216",
+      "occurredAt": "2026-12-23T08:12:14.000Z",
+      "source": "github",
+      "project": "AI PR Review",
+      "repository": "HelicasECoode42/ai-pr-review",
+      "visibility": "public",
+      "kind": "push",
+      "action": "created",
+      "count": 1,
+      "title": "",
+      "url": "https://github.com/HelicasECoode42/ai-pr-review"
     },
     {
       "id": "github:24542725611",
